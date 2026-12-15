@@ -1,8 +1,9 @@
-name: Daily Telegram Message
+name: Daily Telegram Messages
 
 on:
   schedule:
-    - cron: "0 1 * * *"   # الساعة 8:00 UTC = 9:00 بتوقيت تونس
+    - cron: "0 1 * * *"   # 01:00 تونس = 00:00 UTC، الرسالة الأولى
+    - cron: "0 1 * * *"   # 09:00 تونس = 08:00 UTC، الرسالة الثانية
   workflow_dispatch:
 
 jobs:
@@ -17,13 +18,18 @@ jobs:
           API_ID: ${{ secrets.API_ID }}
           API_HASH: ${{ secrets.API_HASH }}
           SESSION: ${{ secrets.TELEGRAM_SESSION }}
-          GROUP: "/like me 12490188581"
-          MESSAGE: "https://t.me/noobnation69"
+          GROUP: "https://t.me/noobnation69"
+          MESSAGE_1: "/like me 12490188581"
+          MESSAGE_2: "/like me 12761477187"
+          CRON: ${{ github.event.schedule }}
         run: |
           python - <<'EOF'
           import os, asyncio
           from telethon import TelegramClient
           from telethon.sessions import StringSession
+
+          cron = os.environ.get("CRON", "")
+          message = os.environ["MESSAGE_2"] if cron == "0 8 * * *" else os.environ["MESSAGE_1"]
 
           async def main():
               client = TelegramClient(
@@ -32,7 +38,7 @@ jobs:
                   os.environ["API_HASH"],
               )
               await client.start()
-              await client.send_message(os.environ["GROUP"], os.environ["MESSAGE"])
+              await client.send_message(os.environ["GROUP"], message)
               await client.disconnect()
 
           asyncio.run(main())
