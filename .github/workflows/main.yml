@@ -1,0 +1,47 @@
+name: Daily Telegram Messages
+
+on:
+  schedule:
+    - cron: "0 0 * * *"
+    - cron: "0 1 * * *"
+  workflow_dispatch:
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install Telethon
+        run: pip install telethon
+
+      - name: Send message
+        env:
+          API_ID: ${{ secrets.API_ID }}
+          API_HASH: ${{ secrets.API_HASH }}
+          SESSION: ${{ secrets.TELEGRAM_SESSION }}
+          GROUP: "https://t.me/noobnation69"
+          MESSAGE_1: "/like me 12490188581"
+          MESSAGE_2: "/like me 12761477187"
+          CRON: ${{ github.event.schedule }}
+        run: |
+          python - <<'EOF'
+          import os, asyncio
+          from telethon import TelegramClient
+          from telethon.sessions import StringSession
+
+          cron = os.environ.get("CRON", "")
+          message = os.environ["MESSAGE_2"] if cron == "0 1 * * *" else os.environ["MESSAGE_1"]
+
+          async def main():
+              client = TelegramClient(
+                  StringSession(os.environ["SESSION"]),
+                  int(os.environ["API_ID"]),
+                  os.environ["API_HASH"],
+              )
+              await client.start()
+              await client.send_message(os.environ["GROUP"], message)
+              await client.send_message("me", "تم الإرسال: " + message)
+              await client.disconnect()
+              
+
+          asyncio.run(main())
+          EOF
