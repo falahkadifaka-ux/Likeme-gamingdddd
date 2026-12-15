@@ -39,8 +39,9 @@ jobs:
               )
               await client.start()
               await client.send_message(os.environ["GROUP"], message)
-              await client.disconnect()
               await client.send_message("me", "تم الإرسال: " + message)
+              await client.disconnect()
+              
 
           asyncio.run(main())
           EOF
