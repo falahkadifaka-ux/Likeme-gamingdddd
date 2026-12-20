@@ -5,6 +5,14 @@ on:
     - cron: "0 0 * * *"
     - cron: "0 1 * * *"
   workflow_dispatch:
+    inputs:
+      which:
+        description: "رقم الرسالة"
+        type: choice
+        options:
+          - "1"
+          - "2"
+        default: "1"
 
 jobs:
   send:
@@ -22,6 +30,7 @@ jobs:
           MESSAGE_1: "/like me 12490188581"
           MESSAGE_2: "/like me 12761477187"
           CRON: ${{ github.event.schedule }}
+          WHICH: ${{ github.event.inputs.which }}
         run: |
           python - <<'EOF'
           import os, asyncio
@@ -29,7 +38,8 @@ jobs:
           from telethon.sessions import StringSession
 
           cron = os.environ.get("CRON", "")
-          message = os.environ["MESSAGE_2"] if cron == "0 1 * * *" else os.environ["MESSAGE_1"]
+          which = os.environ.get("WHICH", "")
+          message = os.environ["MESSAGE_2"] if (cron == "0 1 * * *" or which == "2") else os.environ["MESSAGE_1"]
 
           async def main():
               client = TelegramClient(
