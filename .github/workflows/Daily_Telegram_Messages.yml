@@ -37,11 +37,12 @@ jobs:
                   int(os.environ["API_ID"]),
                   os.environ["API_HASH"],
               )
-              await client.start()
+              await client.connect()
+              if not await client.is_user_authorized():
+                  raise SystemExit("TELEGRAM_SESSION غير صالح أو فارغ")
               await client.send_message(os.environ["GROUP"], message)
               await client.send_message("me", "تم الإرسال: " + message)
               await client.disconnect()
-              
 
           asyncio.run(main())
           EOF
