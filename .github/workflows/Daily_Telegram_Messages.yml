@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       which:
-        description: "رقم الرسالة"
+        description: "Message number"
         type: choice
         options:
           - "1"
@@ -17,6 +17,7 @@ on:
 jobs:
   send:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Install Telethon
         run: pip install telethon
@@ -26,6 +27,7 @@ jobs:
           API_ID: ${{ secrets.API_ID }}
           API_HASH: ${{ secrets.API_HASH }}
           SESSION: ${{ secrets.TELEGRAM_SESSION }}
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
           GROUP: "https://t.me/noobnation69"
           MESSAGE_1: "/like me 12490188581"
           MESSAGE_2: "/like me 12761477187"
@@ -33,13 +35,32 @@ jobs:
           WHICH: ${{ github.event.inputs.which }}
         run: |
           python - <<'EOF'
-          import os, asyncio
+          import os, asyncio, json, urllib.request
           from telethon import TelegramClient
           from telethon.sessions import StringSession
 
           cron = os.environ.get("CRON", "")
           which = os.environ.get("WHICH", "")
-          message = os.environ["MESSAGE_2"] if (cron == "0 1 * * *" or which == "2") else os.environ["MESSAGE_1"]
+          is_second = (cron == "0 1 * * *" or which == "2")
+          message = os.environ["MESSAGE_2"] if is_second else os.environ["MESSAGE_1"]
+          number = "2" if is_second else "1"
+
+          ATTEMPTS = 3
+          PAUSE = 20
+
+          def notify(text):
+              url = os.environ.get("DISCORD_WEBHOOK")
+              if not url:
+                  return
+              try:
+                  req = urllib.request.Request(
+                      url,
+                      data=json.dumps({"content": text}).encode(),
+                      headers={"Content-Type": "application/json", "User-Agent": "gh-actions"},
+                  )
+                  urllib.request.urlopen(req, timeout=15)
+              except Exception as e:
+                  print("Discord notify failed:", e)
 
           async def main():
               client = TelegramClient(
@@ -48,11 +69,32 @@ jobs:
                   os.environ["API_HASH"],
               )
               await client.connect()
-              if not await client.is_user_authorized():
-                  raise SystemExit("TELEGRAM_SESSION غير صالح أو فارغ")
-              await client.send_message(os.environ["GROUP"], message)
-              await client.send_message("me", "تم الإرسال: " + message)
-              await client.disconnect()
+              try:
+                  if not await client.is_user_authorized():
+                      raise RuntimeError("TELEGRAM_SESSION is invalid or empty")
+                  group = await client.get_entity(os.environ["GROUP"])
+                  last_error = None
+                  for attempt in range(1, ATTEMPTS + 1):
+                      try:
+                          sent = await client.send_message(group, message)
+                          check = await client.get_messages(group, ids=sent.id)
+                          if check is None:
+                              raise RuntimeError("message not found in the group after sending")
+                          await client.send_message("me", "Sent: " + message)
+                          return attempt
+                      except Exception as e:
+                          last_error = e
+                          print("Attempt", attempt, "failed:", e)
+                          if attempt < ATTEMPTS:
+                              await asyncio.sleep(PAUSE)
+                  raise RuntimeError(str(last_error))
+              finally:
+                  await client.disconnect()
 
-          asyncio.run(main())
+          try:
+              used = asyncio.run(main())
+              notify("✅ Message " + number + " sent and confirmed in the group (attempt " + str(used) + "): " + message)
+          except Exception as e:
+              notify("❌ Message " + number + " FAILED after " + str(ATTEMPTS) + " attempts: " + str(e))
+              raise
           EOF
