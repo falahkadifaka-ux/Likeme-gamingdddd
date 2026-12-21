@@ -51,6 +51,7 @@ jobs:
           def notify(text):
               url = os.environ.get("DISCORD_WEBHOOK")
               if not url:
+                  print("DISCORD_WEBHOOK is empty, skipping notify")
                   return
               try:
                   req = urllib.request.Request(
@@ -59,6 +60,7 @@ jobs:
                       headers={"Content-Type": "application/json", "User-Agent": "gh-actions"},
                   )
                   urllib.request.urlopen(req, timeout=15)
+                  print("Discord notify sent")
               except Exception as e:
                   print("Discord notify failed:", e)
 
