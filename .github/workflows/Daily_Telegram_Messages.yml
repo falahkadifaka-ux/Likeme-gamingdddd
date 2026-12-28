@@ -4,6 +4,7 @@ on:
   schedule:
     - cron: "0 0 * * *"
     - cron: "0 1 * * *"
+    - cron: "0 2 * * *"
   workflow_dispatch:
     inputs:
       which:
@@ -12,6 +13,7 @@ on:
         options:
           - "1"
           - "2"
+          - "3"
         default: "1"
 
 jobs:
@@ -31,32 +33,44 @@ jobs:
           GROUP: "https://t.me/noobnation69"
           MESSAGE_1: "/like me 12490188581"
           MESSAGE_2: "/like me 12761477187"
+          MESSAGE_3: "/like me 9763718316"
           CRON: ${{ github.event.schedule }}
           WHICH: ${{ github.event.inputs.which }}
         run: |
           python - <<'EOF'
           import os, asyncio, json, urllib.request
+          from datetime import datetime, timezone
           from telethon import TelegramClient
           from telethon.sessions import StringSession
 
           cron = os.environ.get("CRON", "")
           which = os.environ.get("WHICH", "")
-          is_second = (cron == "0 1 * * *" or which == "2")
-          message = os.environ["MESSAGE_2"] if is_second else os.environ["MESSAGE_1"]
-          number = "2" if is_second else "1"
+          crons = {"0 0 * * *": "1", "0 1 * * *": "2", "0 2 * * *": "3"}
+          number = which or crons.get(cron, "1")
+          message = os.environ["MESSAGE_" + number]
 
           ATTEMPTS = 3
           PAUSE = 20
 
-          def notify(text):
+          def notify(title, color, fields, footer):
               url = os.environ.get("DISCORD_WEBHOOK")
               if not url:
                   print("DISCORD_WEBHOOK is empty, skipping notify")
                   return
+              payload = {
+                  "username": "Telegram Bot",
+                  "embeds": [{
+                      "title": title,
+                      "color": color,
+                      "fields": fields,
+                      "footer": {"text": footer},
+                      "timestamp": datetime.now(timezone.utc).isoformat(),
+                  }],
+              }
               try:
                   req = urllib.request.Request(
                       url,
-                      data=json.dumps({"content": text}).encode(),
+                      data=json.dumps(payload).encode(),
                       headers={"Content-Type": "application/json", "User-Agent": "gh-actions"},
                   )
                   urllib.request.urlopen(req, timeout=15)
@@ -75,28 +89,51 @@ jobs:
                   if not await client.is_user_authorized():
                       raise RuntimeError("TELEGRAM_SESSION is invalid or empty")
                   group = await client.get_entity(os.environ["GROUP"])
-                  last_error = None
+                  sent = None
                   for attempt in range(1, ATTEMPTS + 1):
                       try:
-                          sent = await client.send_message(group, message)
-                          check = await client.get_messages(group, ids=sent.id)
-                          if check is None:
+                          if sent is None:
+                              sent = await client.send_message(group, message)
+                          if await client.get_messages(group, ids=sent.id) is None:
                               raise RuntimeError("message not found in the group after sending")
-                          await client.send_message("me", "Sent: " + message)
-                          return attempt
+                          break
                       except Exception as e:
-                          last_error = e
                           print("Attempt", attempt, "failed:", e)
-                          if attempt < ATTEMPTS:
-                              await asyncio.sleep(PAUSE)
-                  raise RuntimeError(str(last_error))
+                          if attempt == ATTEMPTS:
+                              raise
+                          await asyncio.sleep(PAUSE)
+                  try:
+                      await client.send_message("me", "Sent: " + message)
+                  except Exception as e:
+                      print("Saved Messages copy failed:", e)
+                  return attempt
               finally:
                   await client.disconnect()
 
           try:
               used = asyncio.run(main())
-              notify("✅ Message " + number + " sent and confirmed in the group (attempt " + str(used) + "): " + message)
+              notify(
+                  "✅ تم الإرسال بنجاح",
+                  0x2ECC71,
+                  [
+                      {"name": "📨 الرسالة", "value": "رقم " + number + " من 3", "inline": True},
+                      {"name": "🔁 المحاولة", "value": str(used) + " من " + str(ATTEMPTS), "inline": True},
+                      {"name": "💬 المحتوى", "value": "`" + message + "`", "inline": False},
+                      {"name": "📍 المجموعة", "value": os.environ["GROUP"], "inline": False},
+                  ],
+                  "تم التأكد من ظهور الرسالة في المجموعة",
+              )
           except Exception as e:
-              notify("❌ Message " + number + " FAILED after " + str(ATTEMPTS) + " attempts: " + str(e))
+              notify(
+                  "❌ فشل الإرسال",
+                  0xE74C3C,
+                  [
+                      {"name": "📨 الرسالة", "value": "رقم " + number + " من 3", "inline": True},
+                      {"name": "🔁 المحاولات", "value": str(ATTEMPTS) + " محاولات", "inline": True},
+                      {"name": "💬 المحتوى", "value": "`" + message + "`", "inline": False},
+                      {"name": "⚠️ السبب", "value": str(e)[:900], "inline": False},
+                  ],
+                  "راجع سجل GitHub Actions للتفاصيل",
+              )
               raise
           EOF
